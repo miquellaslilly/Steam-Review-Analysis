@@ -1,8 +1,13 @@
-"""Read experiment settings from TOML."""
+"""Read experiment settings."""
 
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
+
+
+DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
 @dataclass(frozen=True)
@@ -11,13 +16,20 @@ class ExperimentConfig:
     language: str
     review_limit: int
     seed: int
+    embedding_model: str
     data_dir: Path
     results_dir: Path
 
 
 def load_config(path: Path) -> ExperimentConfig:
-    with path.open("rb") as stream:
-        settings = tomllib.load(stream)
+    if path.suffix.lower() == ".toml":
+        with path.open("rb") as stream:
+            settings = tomllib.load(stream)
+        settings.setdefault("embedding_model", DEFAULT_EMBEDDING_MODEL)
+    else:
+        settings = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(settings, dict):
+        raise ValueError("configuration must be a mapping")
 
     def integer(key: str, minimum: int) -> int:
         value = settings.get(key)
@@ -36,6 +48,7 @@ def load_config(path: Path) -> ExperimentConfig:
         language=string("language"),
         review_limit=integer("review_limit", 1),
         seed=integer("seed", 0),
+        embedding_model=string("embedding_model"),
         data_dir=(path.parent / string("data_dir")).resolve(),
         results_dir=(path.parent / string("results_dir")).resolve(),
     )

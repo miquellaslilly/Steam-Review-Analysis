@@ -5,7 +5,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY src/ src/
 RUN uv sync --locked --no-dev --no-editable --no-cache
-COPY config.toml ./
+COPY config/config.yaml config/config.yaml
 
 ENTRYPOINT ["/app/.venv/bin/steam-absa"]
 CMD ["stages"]

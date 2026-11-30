@@ -1,0 +1,10 @@
+# App ID для примера запуска. Игру для исследования выбирают в P1-02.
+app_id: 620
+review_limit: 5000
+language: english
+seed: 42
+embedding_model: sentence-transformers/all-MiniLM-L6-v2
+
+# Пути относительно каталога этого файла.
+data_dir: ../data
+results_dir: ../results

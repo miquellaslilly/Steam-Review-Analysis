@@ -2,6 +2,6 @@ services:
   analysis:
     build: .
     volumes:
-      - ./config.toml:/app/config.toml:ro
+      - ./config:/app/config:ro
       - ./data:/app/data
       - ./results:/app/results
