@@ -8,6 +8,7 @@ __pycache__/
 !/data/embeddings/
 !/data/annotations/
 !/data/*/.gitkeep
+!/data/raw/steam-api-sample-1091500.json
 /results/*
 !/results/.gitkeep
 .ipynb_checkpoints/
