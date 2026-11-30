@@ -1,0 +1,14 @@
+[project]
+name = "steam-absa"
+version = "0.1.0"
+description = "Aspect-based sentiment analysis of Steam reviews"
+readme = "README.md"
+requires-python = ">=3.15.2,<3.16"
+dependencies = []
+
+[project.scripts]
+steam-absa = "steam_absa.cli:main"
+
+[build-system]
+requires = ["uv_build==0.13.10"]
+build-backend = "uv_build"

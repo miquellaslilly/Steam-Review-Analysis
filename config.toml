@@ -1,0 +1,9 @@
+# Пример настройки для Portal 2. Игру для исследования выбирают в P1-02.
+app_id = 620
+language = "english"
+review_limit = 5000
+seed = 42
+
+# Относительные пути отсчитываются от каталога этого файла.
+data_dir = "data"
+results_dir = "results"
