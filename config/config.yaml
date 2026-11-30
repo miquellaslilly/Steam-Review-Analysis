@@ -1,5 +1,5 @@
-# App ID для примера запуска. Игру для исследования выбирают в P1-02.
-app_id: 620
+# Cyberpunk 2077, игра выбрана в P1-02.
+app_id: 1091500
 review_limit: 5000
 language: english
 seed: 42
