@@ -1,9 +1,17 @@
-# Cyberpunk 2077, игра выбрана в P1-02.
-app_id: 1091500
-review_limit: 5000
+# Celeste для проверок по одному App ID. Основной collect использует тег.
+app_id: 504230
+review_limit: 10000
 language: english
 seed: 42
 embedding_model: sentence-transformers/all-MiniLM-L6-v2
+
+collection:
+  tag_id: 1625
+  tag_name: Platformer
+  region: US
+  catalog_id: platformer-v1
+  per_game_limit: 250
+  request_delay: 2
 
 # Пути относительно каталога этого файла.
 data_dir: ../data
