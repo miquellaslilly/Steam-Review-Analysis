@@ -2,17 +2,19 @@
 
 import argparse
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import yaml
 
 from .config import load_config
+from .collect import collect_corpus
+from .steam import CollectionError
 
 
 LOGGER = logging.getLogger(__name__)
 STAGES = {
-    "collect": ("P1-02..P1-03", "Inspect the Steam API and collect reviews"),
+    "collect": ("P1-03", "Collect or replay a Steam review corpus"),
     "audit": ("P1-04", "Audit corpus quality"),
     "preprocess": ("P1-05..P1-06", "Clean and segment reviews"),
     "export-annotations": ("P1-07", "Export an annotation sample"),
@@ -39,11 +41,14 @@ def main() -> None:
         stage = commands.add_parser(name, parents=[config_options], help=description, description=description)
         stage.add_argument("--app-id", type=int, help="Override the Steam App ID")
         stage.add_argument("--data-dir", type=Path, help="Override the data directory")
+        if name == "collect":
+            stage.add_argument("--review-limit", type=int, help="Override the corpus size")
+            stage.add_argument("--run-id", help="Name the snapshot to create or resume")
+            stage.add_argument("--offline", action="store_true", help="Rebuild from saved pages without network")
     args = parser.parse_args()
 
     if args.command == "stages":
         print("P1-01          check-config        Validate experiment settings")
-        print("Stage placeholders:")
         for name, (card, description) in STAGES.items():
             print(f"{card:<15}{name:<20}{description}")
         return
@@ -63,4 +68,24 @@ def main() -> None:
         parser.error("--app-id must be an integer >= 1")
     app_id = args.app_id if args.app_id is not None else config.app_id
     data_dir = args.data_dir.resolve() if args.data_dir is not None else config.data_dir
+    if args.command == "collect":
+        if args.review_limit is not None and args.review_limit < 1:
+            parser.error("--review-limit must be an integer >= 1")
+        config = replace(
+            config,
+            review_limit=args.review_limit if args.review_limit is not None else config.review_limit,
+            data_dir=data_dir,
+        )
+        single_app = app_id if args.app_id is not None or config.collection is None else None
+        default_run = f"app-{single_app}-v1" if single_app else config.collection.catalog_id
+        run_id = default_run if args.run_id is None else args.run_id
+        try:
+            collect_corpus(config, run_id=run_id, app_id=single_app, offline=args.offline)
+        except (CollectionError, OSError, ValueError) as error:
+            LOGGER.error("Collection %s: %s", run_id, error)
+            raise SystemExit(1) from None
+        except KeyboardInterrupt:
+            LOGGER.info("Collection %s interrupted. Run the same command to resume.", run_id)
+            raise SystemExit(130) from None
+        return
     LOGGER.info("Stage placeholder: %s | app_id=%d | data_dir=%s", args.command, app_id, data_dir)
