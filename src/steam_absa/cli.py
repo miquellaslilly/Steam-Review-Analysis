@@ -4,11 +4,19 @@ import argparse
 import logging
 from dataclasses import asdict, replace
 from pathlib import Path
+from zipfile import BadZipFile
 
 import yaml
 
-from .config import load_config
+from .annotations import export_annotation_sample
+from .aspect_review import serve_review
+from .audit import audit_corpus
+from .cluster import cluster_corpus
 from .collect import collect_corpus
+from .config import ExperimentConfig, load_config
+from .embed import embed_corpus
+from .preprocess import preprocess_corpus
+from .segment import segment_corpus
 from .steam import CollectionError
 
 
@@ -16,21 +24,50 @@ LOGGER = logging.getLogger(__name__)
 STAGES = {
     "collect": ("P1-03", "Collect or replay a Steam review corpus"),
     "audit": ("P1-04", "Audit corpus quality"),
-    "preprocess": ("P1-05..P1-06", "Clean and segment reviews"),
+    "preprocess": ("P1-05", "Minimally clean audited review text"),
+    "segment": ("P1-06", "Split cleaned reviews into sentences"),
     "export-annotations": ("P1-07", "Export an annotation sample"),
     "import-annotations": ("P1-07", "Import reviewed annotations"),
     "embed": ("P1-08", "Generate embeddings"),
-    "cluster": ("P1-09..P1-10", "Cluster segments and name aspects"),
-    "train": ("P1-11..P1-12", "Train sentiment classifiers"),
-    "run": ("P1-13", "Run the pipeline"),
-    "extract": ("P1-14..P1-15", "Extract targets and reasons"),
+    "cluster": ("P1-09", "Cluster sentence embeddings"),
+    "review-clusters": ("P1-10", "Open the local cluster review interface"),
+    "train": ("P1-11", "Train and evaluate document sentiment classifiers"),
+    "score-fragments": ("P1-12", "Train and apply sentence and aspect sentiment classifiers"),
+    "run": ("P1-13", "Run the research core from Steam reviews to the report"),
+    "extract": ("P1-14", "Extract explicit targets from aspect evidence"),
+    "extract-reasons": ("P1-15", "Extract stated reasons with original quotes"),
     "evaluate": ("P2-01..P2-10", "Evaluate models and test hypotheses"),
     "report": ("P2-11..P2-12", "Generate the analysis report"),
 }
+TEXT_STEPS = {
+    "audit": audit_corpus,
+    "preprocess": preprocess_corpus,
+    "segment": segment_corpus,
+    "export-annotations": export_annotation_sample,
+}
+STEP_LABELS = {
+    "audit": "Audit",
+    "preprocess": "Preprocess",
+    "segment": "Segment",
+    "export-annotations": "Annotation export",
+    "embed": "Embedding",
+    "cluster": "Clustering",
+    "review-clusters": "Cluster review",
+    "train": "Document sentiment",
+    "score-fragments": "Fragment sentiment",
+    "extract": "Aspect targets",
+    "extract-reasons": "Aspect reasons",
+    "run": "Pipeline",
+    "collect": "Collection",
+}
+OPTIONAL_DEPENDENCIES = {
+    "train": "Install sentiment dependencies with uv sync --locked --extra sentiment",
+    "score-fragments": "Install sentiment dependencies with uv sync --locked --extra sentiment",
+    "run": "Install the pipeline extras embeddings, clustering and sentiment with uv sync --locked",
+}
 
 
-def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="steam-absa")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("stages", help="List pipeline milestones from the specification")
@@ -41,25 +78,117 @@ def main() -> None:
         stage = commands.add_parser(name, parents=[config_options], help=description, description=description)
         stage.add_argument("--app-id", type=int, help="Override the Steam App ID")
         stage.add_argument("--data-dir", type=Path, help="Override the data directory")
-        if name == "collect":
+        if name in STEP_LABELS:
+            stage.add_argument("--run-id", help="Name the Steam corpus snapshot")
+        if name in ("collect", "run"):
             stage.add_argument("--review-limit", type=int, help="Override the corpus size")
-            stage.add_argument("--run-id", help="Name the snapshot to create or resume")
             stage.add_argument("--offline", action="store_true", help="Rebuild from saved pages without network")
-    args = parser.parse_args()
+        if name == "embed":
+            stage.add_argument("--offline", action="store_true", help="Use cached vectors or local model files")
+        if name == "cluster":
+            stage.add_argument("--algorithm", choices=("kmeans", "dbscan"), required=True)
+        if name == "review-clusters":
+            stage.add_argument("--port", type=int, default=8765, help="Local port for the review interface")
+        if name in ("train", "score-fragments"):
+            stage.add_argument("--annotations", type=Path, required=True, help="Reviewed P1-07 .xlsx workbook")
+        if name == "score-fragments":
+            stage.add_argument("--document-run", required=True, help="P1-11 experiment timestamp")
+            stage.add_argument("--cluster-run", required=True, help="Reviewed P1-10 run as algorithm/timestamp")
+        if name == "extract":
+            stage.add_argument("--prediction-run", required=True, help="P1-12 experiment timestamp")
+        if name == "extract-reasons":
+            stage.add_argument("--target-run", required=True, help="P1-14 experiment timestamp")
+        if name == "run":
+            stage.add_argument("--annotations", type=Path, help="Reviewed P1-07 .xlsx workbook")
+            stage.add_argument("--cluster-run", help="Reviewed P1-10 run as algorithm/timestamp")
+            stage.add_argument("--algorithm", choices=("kmeans", "dbscan"), help="Default: K-Means")
+            stage.add_argument("--report-app-id", type=int, help="Limit the report to a game in the corpus")
+    return parser
 
-    if args.command == "stages":
+
+def run_pipeline_command(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, config: ExperimentConfig,
+    run_id: str, app_id: int | None,
+) -> None:
+    from .pipeline import run_pipeline
+
+    algorithm = args.algorithm
+    if args.cluster_run:
+        selected, separator, experiment = args.cluster_run.partition("/")
+        if selected not in ("kmeans", "dbscan") or not separator or not experiment or "/" in experiment:
+            parser.error("--cluster-run must be kmeans/<timestamp> or dbscan/<timestamp>")
+        if algorithm is not None and algorithm != selected:
+            parser.error("--algorithm must match --cluster-run")
+        algorithm = selected
+    if args.report_app_id is not None and args.report_app_id < 1:
+        parser.error("--report-app-id must be an integer >= 1")
+    directory, summary = run_pipeline(
+        config, run_id=run_id, app_id=app_id, algorithm=algorithm or "kmeans",
+        cluster_run=args.cluster_run, workbook=args.annotations, report_app_id=args.report_app_id,
+        offline=args.offline,
+    )
+    if summary["status"] != "complete":
+        LOGGER.warning("%s Report: %s", summary["message"], directory / "report.md")
+        raise SystemExit(3)
+
+
+def execute_stage(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, config: ExperimentConfig,
+    run_id: str, single_app: int | None,
+) -> None:
+    if step := TEXT_STEPS.get(args.command):
+        step(config, run_id=run_id, app_id=args.app_id)
+        return
+    match args.command:
+        case "collect":
+            collect_corpus(config, run_id=run_id, app_id=single_app, offline=args.offline)
+        case "embed":
+            embed_corpus(config, run_id=run_id, app_id=args.app_id, offline=args.offline)
+        case "cluster":
+            cluster_corpus(config, run_id=run_id, algorithm=args.algorithm, app_id=args.app_id)
+        case "review-clusters":
+            if not 1 <= args.port <= 65535:
+                parser.error("--port must be between 1 and 65535")
+            serve_review(config, run_id=run_id, port=args.port)
+        case "train":
+            from .sentiment import train_document_sentiment
+
+            train_document_sentiment(config, run_id=run_id, workbook=args.annotations, app_id=single_app)
+        case "score-fragments":
+            from .fragment_sentiment import score_fragments
+
+            score_fragments(config, run_id=run_id, workbook=args.annotations, document_run=args.document_run,
+                            cluster_run=args.cluster_run, app_id=single_app)
+        case "extract":
+            from .targets import extract_targets
+
+            extract_targets(config, run_id=run_id, prediction_run=args.prediction_run, app_id=args.app_id)
+        case "extract-reasons":
+            from .reasons import extract_reasons
+
+            extract_reasons(config, run_id=run_id, target_run=args.target_run, app_id=args.app_id)
+        case "run":
+            run_pipeline_command(parser, args, config, run_id, single_app)
+        case _:
+            raise AssertionError(f"unregistered pipeline step: {args.command}")
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    parser = build_parser()
+    args = parser.parse_args()
+    command = args.command
+    if command == "stages":
         print("P1-01          check-config        Validate experiment settings")
         for name, (card, description) in STAGES.items():
             print(f"{card:<15}{name:<20}{description}")
         return
-
     try:
         config = load_config(args.config)
     except (OSError, ValueError, yaml.YAMLError) as error:
         LOGGER.error("%s: %s", args.config, error)
         raise SystemExit(2) from None
-
-    if args.command == "check-config":
+    if command == "check-config":
         for key, value in asdict(config).items():
             print(f"{key} = {value}")
         return
@@ -68,24 +197,43 @@ def main() -> None:
         parser.error("--app-id must be an integer >= 1")
     app_id = args.app_id if args.app_id is not None else config.app_id
     data_dir = args.data_dir.resolve() if args.data_dir is not None else config.data_dir
-    if args.command == "collect":
-        if args.review_limit is not None and args.review_limit < 1:
-            parser.error("--review-limit must be an integer >= 1")
-        config = replace(
-            config,
-            review_limit=args.review_limit if args.review_limit is not None else config.review_limit,
-            data_dir=data_dir,
-        )
-        single_app = app_id if args.app_id is not None or config.collection is None else None
-        default_run = f"app-{single_app}-v1" if single_app else config.collection.catalog_id
-        run_id = default_run if args.run_id is None else args.run_id
-        try:
-            collect_corpus(config, run_id=run_id, app_id=single_app, offline=args.offline)
-        except (CollectionError, OSError, ValueError) as error:
-            LOGGER.error("Collection %s: %s", run_id, error)
-            raise SystemExit(1) from None
-        except KeyboardInterrupt:
-            LOGGER.info("Collection %s interrupted. Run the same command to resume.", run_id)
-            raise SystemExit(130) from None
+    if command not in STEP_LABELS:
+        LOGGER.info("Stage placeholder: %s | app_id=%d | data_dir=%s", command, app_id, data_dir)
         return
-    LOGGER.info("Stage placeholder: %s | app_id=%d | data_dir=%s", args.command, app_id, data_dir)
+
+    review_limit = getattr(args, "review_limit", None)
+    if review_limit is not None and review_limit < 1:
+        parser.error("--review-limit must be an integer >= 1")
+    config = replace(config, data_dir=data_dir, review_limit=review_limit or config.review_limit)
+    if args.app_id is None and config.collection is not None:
+        single_app, default_run = None, config.collection.catalog_id
+    else:
+        single_app, default_run = app_id, f"app-{app_id}-v1"
+    run_id = args.run_id if args.run_id is not None else default_run
+    try:
+        execute_stage(parser, args, config, run_id, single_app)
+    except (CollectionError, OSError, ValueError, KeyError) as error:
+        LOGGER.error("%s %s: %s", STEP_LABELS[command], run_id, error)
+        raise SystemExit(1) from None
+    except (BadZipFile, RuntimeError) as error:
+        stages = ("run", "score-fragments") if isinstance(error, BadZipFile) else ("run", "embed", "cluster")
+        if command not in stages:
+            raise
+        LOGGER.error("%s %s: %s", STEP_LABELS[command], run_id, error)
+        raise SystemExit(1) from None
+    except ImportError as error:
+        if command not in OPTIONAL_DEPENDENCIES:
+            raise
+        LOGGER.error("%s: %s", OPTIONAL_DEPENDENCIES[command], error)
+        raise SystemExit(1) from None
+    except KeyboardInterrupt:
+        if command == "review-clusters":
+            LOGGER.info("Cluster review stopped")
+            return
+        if command == "run":
+            LOGGER.info("Pipeline %s interrupted; rerun to reuse saved stages", run_id)
+        elif command == "collect":
+            LOGGER.info("Collection %s interrupted. Run the same command to resume.", run_id)
+        else:
+            raise
+        raise SystemExit(130) from None
