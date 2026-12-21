@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Именование кластеров | Steam Review Analysis</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand">Steam Review Analysis</div>
+      <span class="stage">P1-10</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <h1>Именование кластеров</h1>
+      <p>Прочитайте примеры и сохраните название, если у фраз есть общая тема.</p>
+    </section>
+
+    <section class="run-bar" aria-label="Прогон и прогресс">
+      <div class="run-info">
+        <div class="switch" aria-label="Алгоритм">
+          <button type="button" data-algorithm="kmeans" aria-pressed="false">K-Means</button>
+          <button type="button" data-algorithm="dbscan" aria-pressed="false">DBSCAN</button>
+        </div>
+        <label class="run-select">
+          <span>Прогон</span>
+          <select id="run"></select>
+        </label>
+      </div>
+      <div class="progress-block">
+        <div class="progress-label">
+          <span id="progress-text">Проверено 0 из 0</span>
+          <a id="export" hidden>Скачать CSV</a>
+        </div>
+        <progress id="progress" value="0" max="1" aria-labelledby="progress-text"></progress>
+        <small id="noise"></small>
+      </div>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <div class="workspace">
+      <aside class="cluster-list" aria-label="Список кластеров">
+        <div class="aside-head">
+          <h2>Группы</h2>
+          <span id="visible-count" class="count"></span>
+          <div class="filters">
+            <label>
+              <span class="sr-only">Поиск по кластерам</span>
+              <input id="search" type="search" placeholder="Номер, слово или название">
+            </label>
+            <label>
+              <span class="sr-only">Статус проверки</span>
+              <select id="filter">
+                <option value="all">Все группы</option>
+                <option value="pending">К проверке</option>
+                <option value="accepted">С названием</option>
+                <option value="no_theme">Без общей темы</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <ul id="clusters"></ul>
+      </aside>
+
+      <article id="detail" class="detail" aria-live="polite">
+        <p id="empty">Загрузка кластеров…</p>
+        <div id="cluster-content" hidden>
+          <header class="cluster-head">
+            <div>
+              <h2 id="cluster-title"></h2>
+              <p id="cluster-size"></p>
+            </div>
+            <span id="cluster-status" class="status"></span>
+          </header>
+
+          <section class="keywords-section">
+            <h3>Ключевые слова</h3>
+            <ul id="keywords"></ul>
+          </section>
+
+          <section class="examples-section">
+            <h3>Фразы из отзывов</h3>
+            <ol id="examples"></ol>
+          </section>
+
+          <form id="decision">
+            <label for="name">Название аспекта</label>
+            <input id="name" type="text" maxlength="120" placeholder="Например, Управление и камера" autocomplete="off">
+            <div class="actions">
+              <button id="accept" class="primary" type="submit">Сохранить название</button>
+              <button id="no-theme" class="secondary" type="button" aria-pressed="false">Нет общей темы</button>
+              <button id="reset" class="quiet" type="button" hidden>Вернуть на проверку</button>
+            </div>
+            <p id="save-message" role="status"></p>
+            <p id="save-error" class="error" role="alert"></p>
+            <div class="form-footer">
+              <button id="next" class="quiet" type="button">Следующая группа к проверке</button>
+            </div>
+          </form>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <template id="cluster-template">
+    <li><button type="button" class="cluster-button">
+      <span class="cluster-row-title"></span>
+      <span class="cluster-row-size"></span>
+      <span class="cluster-row-label"></span>
+    </button></li>
+  </template>
+  <template id="example-template">
+    <li><blockquote></blockquote><p class="source"></p></li>
+  </template>
+</body>
+</html>

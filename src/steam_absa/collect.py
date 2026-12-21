@@ -3,20 +3,19 @@
 import fcntl
 import json
 import logging
-import os
 import platform
 import random
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import TypeVar
 
+from .artifacts import json_bytes, write_bytes, write_jsonl
 from .config import ExperimentConfig
 from .steam import (
     DETAILS_URL, PAGE_SIZE, REVIEWS_URL, SEARCH_URL, CollectionError, SteamClient,
@@ -28,25 +27,6 @@ LOGGER = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
 T = TypeVar("T")
 Fetch = Callable[[str, dict], bytes]
-
-
-def json_bytes(value: object) -> bytes:
-    return (json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n").encode()
-
-
-def write_bytes(path: Path, content: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, prefix=".tmp-", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-            # Close before publishing so readers see the entire response.
-            stream.close()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -94,10 +74,6 @@ def cached_response(
     if not saved:
         write_bytes(path, body)
     return result, sha256(body).hexdigest()
-
-
-def write_jsonl(path: Path, rows: Iterable[dict]) -> None:
-    write_bytes(path, b"".join(json_bytes(row) for row in rows))
 
 
 def validate_id(value: str) -> str:

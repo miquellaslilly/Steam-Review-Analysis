@@ -56,13 +56,13 @@ class ScaffoldTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(
                 [
-                    "steam-absa", "audit", "--config", str(CONFIG),
+                    "steam-absa", "evaluate", "--config", str(CONFIG),
                     "--app-id", "440", "--data-dir", directory,
                 ],
                 capture_output=True,
                 text=True,
                 check=True,
             )
-        self.assertIn("INFO Stage placeholder: audit", result.stderr)
+        self.assertIn("INFO Stage placeholder: evaluate", result.stderr)
         self.assertIn("app_id=440", result.stderr)
         self.assertIn(f"data_dir={Path(directory).resolve()}", result.stderr)
