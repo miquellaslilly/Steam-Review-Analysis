@@ -18,6 +18,7 @@ class ScaffoldTests(unittest.TestCase):
             config = load_config(path)
             self.assertEqual(config.data_dir, path.parent.resolve().parent / "data")
             self.assertEqual(config.results_dir, path.parent.resolve().parent / "results")
+            self.assertEqual(config.part2_results_dir, path.parent.resolve().parent / "result")
 
     def test_boolean_app_id_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

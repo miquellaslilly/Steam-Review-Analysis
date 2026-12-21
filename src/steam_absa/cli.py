@@ -27,7 +27,7 @@ STAGES = {
     "preprocess": ("P1-05", "Minimally clean audited review text"),
     "segment": ("P1-06", "Split cleaned reviews into sentences"),
     "export-annotations": ("P1-07", "Export an annotation sample"),
-    "import-annotations": ("P1-07", "Import reviewed annotations"),
+    "import-annotations": ("P2-01", "Import confirmed informativeness and spam labels"),
     "embed": ("P1-08", "Generate embeddings"),
     "cluster": ("P1-09", "Cluster sentence embeddings"),
     "review-clusters": ("P1-10", "Open the local cluster review interface"),
@@ -36,7 +36,8 @@ STAGES = {
     "run": ("P1-13", "Run the research core from Steam reviews to the report"),
     "extract": ("P1-14", "Extract explicit targets from aspect evidence"),
     "extract-reasons": ("P1-15", "Extract stated reasons with original quotes"),
-    "evaluate": ("P2-01..P2-10", "Evaluate models and test hypotheses"),
+    "train-informativeness": ("P2-02", "Train informativeness and save a separate review selection"),
+    "evaluate": ("P2-03..P2-10", "Evaluate models and test hypotheses"),
     "report": ("P2-11..P2-12", "Generate the analysis report"),
 }
 TEXT_STEPS = {
@@ -50,10 +51,12 @@ STEP_LABELS = {
     "preprocess": "Preprocess",
     "segment": "Segment",
     "export-annotations": "Annotation export",
+    "import-annotations": "Annotation import",
     "embed": "Embedding",
     "cluster": "Clustering",
     "review-clusters": "Cluster review",
     "train": "Document sentiment",
+    "train-informativeness": "Informativeness",
     "score-fragments": "Fragment sentiment",
     "extract": "Aspect targets",
     "extract-reasons": "Aspect reasons",
@@ -61,7 +64,9 @@ STEP_LABELS = {
     "collect": "Collection",
 }
 OPTIONAL_DEPENDENCIES = {
+    "import-annotations": "Install workbook dependencies with uv sync --locked --extra sentiment",
     "train": "Install sentiment dependencies with uv sync --locked --extra sentiment",
+    "train-informativeness": "Install classification dependencies with uv sync --locked --extra sentiment",
     "score-fragments": "Install sentiment dependencies with uv sync --locked --extra sentiment",
     "run": "Install the pipeline extras embeddings, clustering and sentiment with uv sync --locked",
 }
@@ -89,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
             stage.add_argument("--algorithm", choices=("kmeans", "dbscan"), required=True)
         if name == "review-clusters":
             stage.add_argument("--port", type=int, default=8765, help="Local port for the review interface")
-        if name in ("train", "score-fragments"):
+        if name in ("import-annotations", "train", "score-fragments"):
             stage.add_argument("--annotations", type=Path, required=True, help="Reviewed P1-07 .xlsx workbook")
         if name == "score-fragments":
             stage.add_argument("--document-run", required=True, help="P1-11 experiment timestamp")
@@ -98,6 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
             stage.add_argument("--prediction-run", required=True, help="P1-12 experiment timestamp")
         if name == "extract-reasons":
             stage.add_argument("--target-run", required=True, help="P1-14 experiment timestamp")
+        if name == "train-informativeness":
+            stage.add_argument("--annotation-run", required=True, help="P2-01 import timestamp")
         if name == "run":
             stage.add_argument("--annotations", type=Path, help="Reviewed P1-07 .xlsx workbook")
             stage.add_argument("--cluster-run", help="Reviewed P1-10 run as algorithm/timestamp")
@@ -140,6 +147,10 @@ def execute_stage(
         step(config, run_id=run_id, app_id=args.app_id)
         return
     match args.command:
+        case "import-annotations":
+            from .informativeness_annotations import import_informativeness_annotations
+
+            import_informativeness_annotations(config, run_id=run_id, workbook=args.annotations, app_id=args.app_id)
         case "collect":
             collect_corpus(config, run_id=run_id, app_id=single_app, offline=args.offline)
         case "embed":
@@ -154,6 +165,10 @@ def execute_stage(
             from .sentiment import train_document_sentiment
 
             train_document_sentiment(config, run_id=run_id, workbook=args.annotations, app_id=single_app)
+        case "train-informativeness":
+            from .informativeness import train_informativeness
+
+            train_informativeness(config, run_id=run_id, annotation_run=args.annotation_run, app_id=single_app)
         case "score-fragments":
             from .fragment_sentiment import score_fragments
 

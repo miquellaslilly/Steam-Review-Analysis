@@ -10,6 +10,7 @@ import yaml
 
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 DEFAULT_EMBEDDING_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+INFORMATIVENESS_CLASSES = ("low", "medium", "high")
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,14 @@ class SentimentConfig:
 
 
 @dataclass(frozen=True)
+class InformativenessConfig:
+    validation_fraction: float = 0.2
+    test_fraction: float = 0.2
+    c_candidates: tuple[float, ...] = (0.1, 1.0, 10.0)
+    included_classes: tuple[str, ...] = ("medium", "high")
+
+
+@dataclass(frozen=True)
 class ExperimentConfig:
     app_id: int
     language: str
@@ -56,6 +65,32 @@ class ExperimentConfig:
     embedding_cpu_threads: int = 4
     clustering: ClusteringConfig = ClusteringConfig()
     sentiment: SentimentConfig = SentimentConfig()
+    informativeness: InformativenessConfig = InformativenessConfig()
+    part2_results_dir: Path = Path("result")
+
+
+def load_informativeness(settings: object) -> InformativenessConfig:
+    if not isinstance(settings, dict):
+        raise ValueError("informativeness must be a mapping")
+    defaults = InformativenessConfig()
+    fractions = {}
+    for key in ("validation_fraction", "test_fraction"):
+        value = settings.get(key, getattr(defaults, key))
+        if type(value) not in (int, float) or not 0 < value < 1:
+            raise ValueError(f"informativeness.{key} must be between 0 and 1")
+        fractions[key] = float(value)
+    if sum(fractions.values()) >= 1:
+        raise ValueError("informativeness must reserve part of the sample for training")
+    candidates = settings.get("c_candidates", defaults.c_candidates)
+    if not isinstance(candidates, (tuple, list)) or not candidates or any(
+        type(value) not in (int, float) or not isfinite(value) or value <= 0 for value in candidates
+    ):
+        raise ValueError("informativeness.c_candidates must be a non-empty list of positive numbers")
+    classes = settings.get("included_classes", defaults.included_classes)
+    if not isinstance(classes, (tuple, list)) or not classes or any(label not in INFORMATIVENESS_CLASSES for label in classes):
+        raise ValueError("informativeness.included_classes must list one or more of low, medium, high")
+    return InformativenessConfig(**fractions, c_candidates=tuple(sorted({float(value) for value in candidates})),
+                                 included_classes=tuple(label for label in INFORMATIVENESS_CLASSES if label in classes))
 
 
 def load_sentiment(settings: object) -> SentimentConfig:
@@ -165,6 +200,11 @@ def load_config(path: Path) -> ExperimentConfig:
         revision = DEFAULT_EMBEDDING_REVISION
     if revision is not None and (len(revision) != 40 or any(ch not in "0123456789abcdef" for ch in revision)):
         raise ValueError("embedding_model_revision must be a full lowercase model commit hash")
+    results_dir = (path.parent / string("results_dir")).resolve()
+    part2_results_dir = (
+        (path.parent / string("part2_results_dir")).resolve()
+        if "part2_results_dir" in settings else results_dir.parent / "result"
+    )
     return ExperimentConfig(
         app_id=app_id,
         language=language,
@@ -172,11 +212,14 @@ def load_config(path: Path) -> ExperimentConfig:
         seed=seed,
         embedding_model=model,
         data_dir=(path.parent / string("data_dir")).resolve(),
-        results_dir=(path.parent / string("results_dir")).resolve(),
+        results_dir=results_dir,
         collection=load_collection(settings["collection"]) if "collection" in settings else None,
         embedding_model_revision=revision,
         embedding_batch_size=integer("embedding_batch_size", 1, 32),
         embedding_cpu_threads=integer("embedding_cpu_threads", 1, 4),
         clustering=load_clustering(settings["clustering"]) if "clustering" in settings else ClusteringConfig(),
         sentiment=load_sentiment(settings["sentiment"]) if "sentiment" in settings else SentimentConfig(),
+        informativeness=load_informativeness(settings["informativeness"])
+        if "informativeness" in settings else InformativenessConfig(),
+        part2_results_dir=part2_results_dir,
     )

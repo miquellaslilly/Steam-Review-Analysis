@@ -5,3 +5,4 @@ services:
       - ./config:/app/config:ro
       - ./data:/app/data
       - ./results:/app/results
+      - ./result:/app/result

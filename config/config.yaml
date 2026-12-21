@@ -23,6 +23,12 @@ sentiment:
   bert_min_macro_f1_gain: 0.03
   aspect_threshold_candidates: [0.25, 0.35, 0.45, 0.55, 0.65]
 
+informativeness:
+  validation_fraction: 0.2
+  test_fraction: 0.2
+  c_candidates: [0.1, 1.0, 10.0]
+  included_classes: [medium, high]
+
 collection:
   tag_id: 1625
   tag_name: Platformer
@@ -34,3 +40,4 @@ collection:
 # Пути относительно каталога этого файла.
 data_dir: ../data
 results_dir: ../results
+part2_results_dir: ../result

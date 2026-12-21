@@ -12,7 +12,7 @@ limit = $(if $(REVIEW_LIMIT),--review-limit "$(REVIEW_LIMIT)")
 annotations = $(if $(ANNOTATIONS),--annotations "$(ANNOTATIONS)")
 cluster_run = $(if $(CLUSTER_RUN),--cluster-run "$(CLUSTER_RUN)")
 
-.PHONY: help setup stages check check-config test run collect audit preprocess segment export-annotations embed cluster review-clusters train score-fragments extract extract-reasons
+.PHONY: help setup stages check check-config test run collect audit preprocess segment export-annotations import-annotations embed cluster review-clusters train score-fragments extract extract-reasons train-informativeness
 
 help:
 	@printf '%s\n' \
@@ -21,10 +21,11 @@ help:
 	  'make test           Run the test suite' \
 	  'make run            Run the research pipeline through P1-13' \
 	  'make stages         List CLI stages' \
-	  'Individual targets: collect audit preprocess segment export-annotations embed cluster' \
-	  '                    review-clusters train score-fragments extract extract-reasons' \
+	  'Individual targets: collect audit preprocess segment export-annotations import-annotations' \
+	  '                    embed cluster' \
+	  '                    review-clusters train score-fragments extract extract-reasons train-informativeness' \
 	  'Overrides: CONFIG RUN_ID APP_ID DATA_DIR OFFLINE=1 REVIEW_LIMIT ALGORITHM CLUSTER_RUN' \
-	  '           ANNOTATIONS DOCUMENT_RUN PREDICTION_RUN TARGET_RUN REPORT_APP_ID PORT'
+	  '           ANNOTATIONS ANNOTATION_RUN DOCUMENT_RUN PREDICTION_RUN TARGET_RUN REPORT_APP_ID PORT'
 
 setup:
 	$(UV) sync --locked $(all_extras)
@@ -46,6 +47,9 @@ collect:
 audit preprocess segment export-annotations:
 	$(call run_cli) $@ $(scope)
 
+import-annotations:
+	$(call run_cli,--extra sentiment) import-annotations $(scope) $(annotations)
+
 embed:
 	$(call run_cli,--extra embeddings) embed $(scope) $(offline)
 
@@ -57,6 +61,9 @@ review-clusters:
 
 train:
 	$(call run_cli,--extra sentiment) train $(scope) $(annotations)
+
+train-informativeness:
+	$(call run_cli,--extra sentiment) train-informativeness $(scope) $(if $(ANNOTATION_RUN),--annotation-run "$(ANNOTATION_RUN)")
 
 score-fragments:
 	$(call run_cli,--extra sentiment) score-fragments $(scope) $(annotations) $(cluster_run) $(if $(DOCUMENT_RUN),--document-run "$(DOCUMENT_RUN)")

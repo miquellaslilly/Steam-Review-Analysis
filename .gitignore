@@ -11,5 +11,7 @@ __pycache__/
 !/data/raw/steam-api-sample-1091500.json
 /results/*
 !/results/.gitkeep
+/result/p2-*/*
+!/result/p2-*/.gitkeep
 .ipynb_checkpoints/
 .DS_Store

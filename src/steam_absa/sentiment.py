@@ -22,7 +22,7 @@ from threadpoolctl import threadpool_limits
 from .artifacts import file_hash, json_bytes, publish_directory, read_jsonl, write_jsonl
 from .audit import NEAR_DUPLICATE_THRESHOLD
 from .collect import validate_id
-from .config import ExperimentConfig, SentimentConfig
+from .config import ExperimentConfig, InformativenessConfig, SentimentConfig
 from .document_annotations import DOCUMENT_LABELS, LabeledReview, load_document_annotations
 from .embed import cached_summary, embedding_cache_settings, load_inputs
 from .sentiment_report import save_report
@@ -40,7 +40,8 @@ class TunedModel:
     validation_macro_f1: float
 
 
-def split_reviews(labels: np.ndarray, settings: SentimentConfig, seed: int) -> dict[str, np.ndarray]:
+def split_reviews(labels: np.ndarray, settings: SentimentConfig | InformativenessConfig, seed: int,
+                  *, classes: tuple[str, ...] = DOCUMENT_LABELS) -> dict[str, np.ndarray]:
     develop, test = train_test_split(np.arange(len(labels)), test_size=settings.test_fraction,
                                     random_state=seed, stratify=labels)
     train, validation = train_test_split(
@@ -48,8 +49,8 @@ def split_reviews(labels: np.ndarray, settings: SentimentConfig, seed: int) -> d
         random_state=seed, stratify=labels[develop],
     )
     splits = {"train": np.sort(train), "validation": np.sort(validation), "test": np.sort(test)}
-    if any(set(labels[indices]) != set(DOCUMENT_LABELS) for indices in splits.values()):
-        raise ValueError("each P1-11 split needs confirmed examples of all three sentiment labels")
+    if any(set(labels[indices]) != set(classes) for indices in splits.values()):
+        raise ValueError(f"each split needs confirmed examples of {', '.join(classes)}")
     return splits
 
 
@@ -97,6 +98,7 @@ def review_vectors(
 def tune_model(
     estimator_type: type[LogisticRegression] | type[LinearSVC], train, validation,
     train_labels: np.ndarray, validation_labels: np.ndarray, candidates: tuple[float, ...], seed: int,
+    *, classes: tuple[str, ...] = DOCUMENT_LABELS,
 ) -> tuple[TunedModel, list[dict]]:
     fits = []
     trials = []
@@ -105,20 +107,20 @@ def tune_model(
         estimator = estimator_type(random_state=seed, **regularization, **ESTIMATOR_SETTINGS)
         estimator.fit(train, train_labels)
         score = float(f1_score(validation_labels, estimator.predict(validation),
-                               labels=DOCUMENT_LABELS, average="macro", zero_division=0))
+                               labels=classes, average="macro", zero_division=0))
         fits.append(TunedModel(estimator, c, score))
         trials.append({"C": c, "validation_macro_f1": score})
     return max(fits, key=lambda fit: (fit.validation_macro_f1, -fit.c)), trials
 
 
-def score_test(expected: np.ndarray, predicted: np.ndarray) -> dict:
-    report = classification_report(expected, predicted, labels=DOCUMENT_LABELS,
+def score_test(expected: np.ndarray, predicted: np.ndarray, *, classes: tuple[str, ...] = DOCUMENT_LABELS) -> dict:
+    report = classification_report(expected, predicted, labels=classes,
                                    output_dict=True, zero_division=0)
     return {
         "accuracy": float(accuracy_score(expected, predicted)),
         "macro_f1": report["macro avg"]["f1-score"], "weighted_f1": report["weighted avg"]["f1-score"],
-        "per_class": {label: report[label] for label in DOCUMENT_LABELS},
-        "confusion_matrix": confusion_matrix(expected, predicted, labels=DOCUMENT_LABELS).tolist(),
+        "per_class": {label: report[label] for label in classes},
+        "confusion_matrix": confusion_matrix(expected, predicted, labels=classes).tolist(),
     }
 
 
