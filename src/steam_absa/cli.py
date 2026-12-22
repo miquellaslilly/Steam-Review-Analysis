@@ -37,8 +37,17 @@ STAGES = {
     "extract": ("P1-14", "Extract explicit targets from aspect evidence"),
     "extract-reasons": ("P1-15", "Extract stated reasons with original quotes"),
     "train-informativeness": ("P2-02", "Train informativeness and save a separate review selection"),
-    "evaluate": ("P2-03..P2-10", "Evaluate models and test hypotheses"),
-    "report": ("P2-11..P2-12", "Generate the analysis report"),
+    "compare-informativeness": ("P2-03", "Compare aspect analysis before and after the review filter"),
+    "compare-recommendations": ("P2-04", "Measure associations between aspects and Steam recommendations"),
+    "import-h2-review": ("P2-04", "Import the review of H2 evidence"),
+    "analyze-playtime": ("P2-05", "Compare review aspects, sentiment and reasons by playtime"),
+    "compare-sentiment": ("P2-06", "Compare document and fragment sentiment on shared held-out reviews"),
+    "run-experiment-c": ("P2-07", "Join review evidence and show negative aspects hidden by the overall label"),
+    "compare-representations": ("P2-08", "Compare TF-IDF, Word2Vec and Sentence-BERT with the same K-Means"),
+    "detect-novelty": ("P2-09", "Evaluate One-Class SVM and Isolation Forest on rare aspects"),
+    "evaluate": ("P2-10", "Repeat experiment C on adjacent review periods"),
+    "report": ("P2-11", "Generate the synthesis, figures and original review evidence"),
+    "reproduce": ("P2-12", "Replay the saved experiments and verify review-level splits"),
 }
 TEXT_STEPS = {
     "audit": audit_corpus,
@@ -57,6 +66,17 @@ STEP_LABELS = {
     "review-clusters": "Cluster review",
     "train": "Document sentiment",
     "train-informativeness": "Informativeness",
+    "compare-informativeness": "H1 comparison",
+    "compare-recommendations": "H2 comparison",
+    "import-h2-review": "H2 review",
+    "analyze-playtime": "H3 playtime analysis",
+    "compare-sentiment": "H4 sentiment comparison",
+    "run-experiment-c": "Experiment C",
+    "compare-representations": "Representation comparison",
+    "detect-novelty": "Novelty detection",
+    "evaluate": "Temporal replication",
+    "report": "Final analysis report",
+    "reproduce": "Experiment replay",
     "score-fragments": "Fragment sentiment",
     "extract": "Aspect targets",
     "extract-reasons": "Aspect reasons",
@@ -67,6 +87,17 @@ OPTIONAL_DEPENDENCIES = {
     "import-annotations": "Install workbook dependencies with uv sync --locked --extra sentiment",
     "train": "Install sentiment dependencies with uv sync --locked --extra sentiment",
     "train-informativeness": "Install classification dependencies with uv sync --locked --extra sentiment",
+    "compare-informativeness": "Install evaluation dependencies with uv sync --locked --extra sentiment",
+    "compare-recommendations": "Install evaluation dependencies with uv sync --locked --extra sentiment",
+    "import-h2-review": "Install workbook dependencies with uv sync --locked --extra sentiment",
+    "analyze-playtime": "Install plotting dependencies with uv sync --locked --extra sentiment",
+    "compare-sentiment": "Install evaluation dependencies with uv sync --locked --extra sentiment",
+    "run-experiment-c": "Install evaluation dependencies with uv sync --locked --extra sentiment",
+    "compare-representations": "Install representation dependencies with make setup",
+    "detect-novelty": "Install evaluation dependencies with uv sync --locked --extra sentiment",
+    "evaluate": "Install evaluation dependencies with uv sync --locked --extra sentiment",
+    "report": "Install report dependencies with uv sync --locked --extra sentiment",
+    "reproduce": "Install the locked experiment dependencies with make setup",
     "score-fragments": "Install sentiment dependencies with uv sync --locked --extra sentiment",
     "run": "Install the pipeline extras embeddings, clustering and sentiment with uv sync --locked",
 }
@@ -99,12 +130,41 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "score-fragments":
             stage.add_argument("--document-run", required=True, help="P1-11 experiment timestamp")
             stage.add_argument("--cluster-run", required=True, help="Reviewed P1-10 run as algorithm/timestamp")
-        if name == "extract":
+        if name in ("extract", "compare-sentiment", "detect-novelty"):
             stage.add_argument("--prediction-run", required=True, help="P1-12 experiment timestamp")
-        if name == "extract-reasons":
+        if name in ("compare-sentiment", "detect-novelty"):
+            stage.add_argument("--annotations", type=Path, help="Original P1-12 workbook if it has moved")
+        if name == "compare-representations":
+            stage.add_argument("--cluster-run", required=True, help="Reference P1-09 run as kmeans/<timestamp>")
+            stage.add_argument("--prediction-run", help="P1-12 run for checked, held-out aspect labels")
+            stage.add_argument("--annotations", type=Path, help="Original P1-12 workbook if it has moved")
+        if name in ("extract-reasons", "compare-informativeness"):
             stage.add_argument("--target-run", required=True, help="P1-14 experiment timestamp")
         if name == "train-informativeness":
             stage.add_argument("--annotation-run", required=True, help="P2-01 import timestamp")
+        if name == "compare-informativeness":
+            stage.add_argument("--informativeness-run", required=True, help="P2-02 experiment timestamp")
+            stage.add_argument("--annotations", type=Path, help="Original P1-12 workbook if it has moved")
+        if name in ("compare-recommendations", "analyze-playtime"):
+            stage.add_argument("--reason-run", required=True, help="P1-15 experiment timestamp")
+        if name == "analyze-playtime":
+            stage.add_argument("--informativeness-run", help="P2-02 experiment timestamp for informativeness statistics")
+        if name == "run-experiment-c":
+            stage.add_argument("--h2-run", required=True, help="P2-04 experiment timestamp")
+            stage.add_argument("--playtime-run", required=True, help="P2-05 experiment timestamp")
+            stage.add_argument("--h4-run", required=True, help="P2-06 experiment timestamp")
+            stage.add_argument("--informativeness-run", help="P2-02 timestamp if not recorded in P2-05")
+        if name in ("evaluate", "report"):
+            stage.add_argument("--experiment-c-run", required=True, help="P2-07 experiment timestamp")
+        if name == "report":
+            stage.add_argument("--report-app-id", type=int, help="Game for the supplementary report")
+        if name == "reproduce":
+            stage.add_argument("--report-run", required=True, help="Reference P2-11 experiment timestamp")
+            stage.add_argument("--annotations", type=Path, help="Original P1-12 workbook if it has moved")
+        if name == "import-h2-review":
+            stage.add_argument("--h2-run", required=True, help="P2-04 experiment timestamp")
+            stage.add_argument("--annotations", required=True, type=Path, help="Completed review table (CSV or XLSX)")
+            stage.add_argument("--accept-draft", action="store_true", help="Accept a preliminary review separately")
         if name == "run":
             stage.add_argument("--annotations", type=Path, help="Reviewed P1-07 .xlsx workbook")
             stage.add_argument("--cluster-run", help="Reviewed P1-10 run as algorithm/timestamp")
@@ -169,6 +229,61 @@ def execute_stage(
             from .informativeness import train_informativeness
 
             train_informativeness(config, run_id=run_id, annotation_run=args.annotation_run, app_id=single_app)
+        case "compare-informativeness":
+            from .h1 import compare_informativeness
+
+            compare_informativeness(config, run_id=run_id, target_run=args.target_run,
+                                    informativeness_run=args.informativeness_run, workbook=args.annotations,
+                                    app_id=args.app_id)
+        case "compare-recommendations":
+            from .h2 import compare_recommendations
+
+            compare_recommendations(config, run_id=run_id, reason_run=args.reason_run, app_id=args.app_id)
+        case "import-h2-review":
+            from .h2_review import import_h2_review
+
+            import_h2_review(config, run_id=run_id, h2_run=args.h2_run, file=args.annotations,
+                             accept_draft=args.accept_draft)
+        case "analyze-playtime":
+            from .playtime import analyze_playtime
+
+            analyze_playtime(config, run_id=run_id, reason_run=args.reason_run,
+                             informativeness_run=args.informativeness_run, app_id=args.app_id)
+        case "compare-sentiment":
+            from .h4 import compare_sentiment
+
+            compare_sentiment(config, run_id=run_id, prediction_run=args.prediction_run,
+                              workbook=args.annotations, app_id=args.app_id)
+        case "run-experiment-c":
+            from .experiment_c import run_experiment_c
+
+            run_experiment_c(config, run_id=run_id, h2_run=args.h2_run, playtime_run=args.playtime_run,
+                             h4_run=args.h4_run, informativeness_run=args.informativeness_run, app_id=args.app_id)
+        case "compare-representations":
+            from .representations import compare_representations
+
+            compare_representations(config, run_id=run_id, cluster_run=args.cluster_run, prediction_run=args.prediction_run,
+                                    workbook=args.annotations, app_id=args.app_id)
+        case "detect-novelty":
+            from .novelty import evaluate_novelty
+
+            evaluate_novelty(config, run_id=run_id, prediction_run=args.prediction_run,
+                             workbook=args.annotations, app_id=args.app_id)
+        case "evaluate":
+            from .temporal import repeat_analysis
+
+            repeat_analysis(config, run_id=run_id, experiment_c_run=args.experiment_c_run, app_id=args.app_id)
+        case "report":
+            from .final_report import build_final_report
+
+            build_final_report(config, run_id=run_id, experiment_c_run=args.experiment_c_run,
+                               app_id=args.report_app_id if args.report_app_id is not None else args.app_id)
+        case "reproduce":
+            from .replay import reproduce
+
+            _, report = reproduce(config, run_id=run_id, report_run=args.report_run, workbook=args.annotations)
+            if report["status"] != "complete":
+                raise SystemExit(1)
         case "score-fragments":
             from .fragment_sentiment import score_fragments
 

@@ -1,0 +1,3 @@
+# Preserve archived result bytes for the checksums in each run manifest.
+result/** -text
+result/**/*.csv whitespace=cr-at-eol

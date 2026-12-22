@@ -1,0 +1,5 @@
+{"match": false, "metric": "methods.sentence_bert.gold_ari", "reference": 0.20310627251889912, "replay": 0.21178056732526998, "stage": "P2-08"}
+{"match": false, "metric": "methods.sentence_bert.largest_cluster_fraction_assigned", "reference": 0.07166523499815929, "replay": 0.06700208614553933, "stage": "P2-08"}
+{"match": false, "metric": "methods.sentence_bert.largest_cluster_size", "reference": 584, "replay": 546, "stage": "P2-08"}
+{"match": false, "metric": "methods.sentence_bert.silhouette", "reference": 0.020290488377213478, "replay": 0.019236380234360695, "stage": "P2-08"}
+{"match": false, "metric": "methods.sentence_bert.stability.co_cluster_jaccard", "reference": 0.6714886815839259, "replay": 0.6270319615201875, "stage": "P2-08"}

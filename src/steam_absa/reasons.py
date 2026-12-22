@@ -5,6 +5,7 @@ import logging
 import platform
 from collections import Counter, defaultdict
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -181,8 +182,20 @@ def render_report(summary: dict) -> str:
     return "\n".join(lines)
 
 
-def extract_reasons(config: ExperimentConfig, *, run_id: str, target_run: str,
-                    app_id: int | None = None) -> tuple[Path, dict]:
+@dataclass(frozen=True)
+class ReasonInputs:
+    reviews: list[dict]
+    originals: dict[tuple[int, str], dict]
+    segments_by_review: dict[tuple[int, str], list[dict]]
+    groups: dict[str, list[list[dict]]]
+    scope: int | None
+    target_summary: dict
+    prediction_dir: Path
+    prediction_summary: dict
+
+
+def load_reason_inputs(config: ExperimentConfig, *, run_id: str, target_run: str,
+                       app_id: int | None = None) -> ReasonInputs:
     run_id, target_run = validate_id(run_id), validate_id(target_run)
     target_dir = config.results_dir / "targets" / run_id / target_run
     target_summary = json.loads((target_dir / "summary.json").read_bytes())
@@ -227,6 +240,16 @@ def extract_reasons(config: ExperimentConfig, *, run_id: str, target_run: str,
     if not groups.keys() <= segments:
         raise ValueError("P1-14 contains ratings outside the selected P1-06 sentences")
 
+    return ReasonInputs(reviews, originals, segments_by_review, groups, scope, target_summary, prediction_dir, prediction)
+
+
+def extract_reasons(config: ExperimentConfig, *, run_id: str, target_run: str,
+                    app_id: int | None = None) -> tuple[Path, dict]:
+    run_id, target_run = validate_id(run_id), validate_id(target_run)
+    inputs = load_reason_inputs(config, run_id=run_id, target_run=target_run, app_id=app_id)
+    scope = inputs.scope
+    target_summary, prediction = inputs.target_summary, inputs.prediction_summary
+    source = prediction["source"]
     counts = Counter(dict.fromkeys(("reviews", "segments", "aspect_ratings", "ratings_with_reason", "ratings_without_reason",
                                     "aspect_reasons", "recommendation_reasons", "reviews_with_recommendation_reason",
                                     "unique_reasons", "reviews_with_multiple_reasons"), 0))
@@ -236,14 +259,17 @@ def extract_reasons(config: ExperimentConfig, *, run_id: str, target_run: str,
     directory = parent / now.strftime("%Y%m%dT%H%M%S%fZ")
     with publish_directory(directory) as pending:
         output = pending / "reviews.jsonl"
-        write_jsonl(output, review_rows(reviews, originals, segments_by_review, groups, counts, coverage))
-        if scope == source_app and counts["aspect_ratings"] != target_summary["counts"]["aspect_ratings"]:
+        write_jsonl(output, review_rows(inputs.reviews, inputs.originals, inputs.segments_by_review, inputs.groups,
+                                        counts, coverage))
+        if scope == target_summary["app_id"] and counts["aspect_ratings"] != target_summary["counts"]["aspect_ratings"]:
             raise ValueError("P1-14 aspect counts do not match its summary")
         summary = {
             "stage": "P1-15", "created_at": now.isoformat(), "run_id": run_id, "app_id": scope,
             "method": "explicit_causal_and_detail_rules", "language": "english", "seed": config.seed,
-            "source": {"p1_14_run": target_run, "targets_sha256": target_hash, "p1_12_run": prediction_run,
-                       "review_predictions_sha256": review_hash, "reviews_sha256": source["reviews_sha256"],
+            "source": {"p1_14_run": target_run, "targets_sha256": target_summary["targets_sha256"],
+                       "p1_12_run": target_summary["source"]["p1_12_run"],
+                       "review_predictions_sha256": prediction["artifacts_sha256"]["reviews.jsonl"],
+                       "reviews_sha256": source["reviews_sha256"],
                        "segments_sha256": source["segments_sha256"]},
             "counts": dict(counts), "by_aspect": {name: dict(value) for name, value in coverage.items()},
             "versions": {"python": platform.python_version(), "steam-absa": version("steam-absa")},

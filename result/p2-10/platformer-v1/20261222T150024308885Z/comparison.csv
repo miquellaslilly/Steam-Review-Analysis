@@ -1,0 +1,5 @@
+﻿period,start,end_exclusive,cohort,reviews,negative_votes,negative_vote_nonnegative_text,hidden_negative_threads,s2_hidden_negative_threads,with_negative_target,with_negative_reason,hidden_thread_share
+earlier,2025-12-01,2026-06-01,full,923,204,176,23,16,0,1,0.13068181818181818
+earlier,2025-12-01,2026-06-01,filtered,441,112,90,18,11,0,1,0.2
+later,2026-06-01,2026-12-01,full,846,150,128,23,19,1,0,0.1796875
+later,2026-06-01,2026-12-01,filtered,385,77,60,15,14,1,0,0.25

@@ -35,6 +35,7 @@ def describe_clusters(
     vectors: np.ndarray, labels: np.ndarray, texts: list[str], index: list[dict],
 ) -> list[dict]:
     import numpy as np
+    from scipy.sparse import issparse
     from sklearn.feature_extraction.text import TfidfVectorizer
 
     vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", min_df=2, max_features=40000)
@@ -54,7 +55,13 @@ def describe_clusters(
         if cluster_id >= 0:
             values = vectors[members]
             center = values.mean(axis=0)
-            distance = np.sum((values - center) ** 2, axis=1)
+            if issparse(values):
+                # The squared norm of the center is constant within this cluster.
+                distance = np.asarray(values.multiply(values).sum(axis=1)).ravel() - 2 * (
+                    values @ np.asarray(center).ravel()
+                )
+            else:
+                distance = np.sum((values - center) ** 2, axis=1)
             representatives = members[np.argsort(distance, kind="stable")[:5]]
             examples = [{
                 **{field: index[row][field] for field in ("app_id", "review_id", "segment_id")},

@@ -11,6 +11,7 @@ import yaml
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 DEFAULT_EMBEDDING_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
 INFORMATIVENESS_CLASSES = ("low", "medium", "high")
+DEFAULT_PLAYTIME_BOUNDARIES_HOURS = (2, 10, 50, 100)
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,8 @@ class ExperimentConfig:
     sentiment: SentimentConfig = SentimentConfig()
     informativeness: InformativenessConfig = InformativenessConfig()
     part2_results_dir: Path = Path("result")
+    playtime_boundaries_hours: tuple[int, ...] = DEFAULT_PLAYTIME_BOUNDARIES_HOURS
+    novelty_min_known_support: int = 10
 
 
 def load_informativeness(settings: object) -> InformativenessConfig:
@@ -201,6 +204,11 @@ def load_config(path: Path) -> ExperimentConfig:
     if revision is not None and (len(revision) != 40 or any(ch not in "0123456789abcdef" for ch in revision)):
         raise ValueError("embedding_model_revision must be a full lowercase model commit hash")
     results_dir = (path.parent / string("results_dir")).resolve()
+    playtime_boundaries = settings.get("playtime_boundaries_hours", DEFAULT_PLAYTIME_BOUNDARIES_HOURS)
+    if (not isinstance(playtime_boundaries, (list, tuple)) or not playtime_boundaries
+            or any(type(value) is not int or value < 1 for value in playtime_boundaries)
+            or any(left >= right for left, right in zip(playtime_boundaries, playtime_boundaries[1:]))):
+        raise ValueError("playtime_boundaries_hours must be a sorted list of distinct positive integers")
     part2_results_dir = (
         (path.parent / string("part2_results_dir")).resolve()
         if "part2_results_dir" in settings else results_dir.parent / "result"
@@ -222,4 +230,6 @@ def load_config(path: Path) -> ExperimentConfig:
         informativeness=load_informativeness(settings["informativeness"])
         if "informativeness" in settings else InformativenessConfig(),
         part2_results_dir=part2_results_dir,
+        playtime_boundaries_hours=tuple(playtime_boundaries),
+        novelty_min_known_support=integer("novelty_min_known_support", 1, 10),
     )

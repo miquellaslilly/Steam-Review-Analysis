@@ -29,6 +29,9 @@ informativeness:
   c_candidates: [0.1, 1.0, 10.0]
   included_classes: [medium, high]
 
+playtime_boundaries_hours: [2, 10, 50, 100]
+novelty_min_known_support: 10
+
 collection:
   tag_id: 1625
   tag_name: Platformer

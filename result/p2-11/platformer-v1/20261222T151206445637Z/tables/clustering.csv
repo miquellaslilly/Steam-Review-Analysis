@@ -1,0 +1,3 @@
+﻿algorithm,segments,clusters,noise_count,noise_fraction,silhouette,silhouette_scored_segments
+kmeans,45145,24,0,0.0,0.02435099519789219,2500
+dbscan,45145,191,42325,0.9375346106988592,0.3671218752861023,165

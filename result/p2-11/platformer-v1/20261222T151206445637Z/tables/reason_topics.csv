@@ -1,0 +1,14 @@
+﻿sentiment,aspect,reviews
+negative,controls,11
+negative,gameplay,7
+negative,camera,4
+negative,difficulty,3
+negative,performance,2
+negative,monetization,1
+positive,gameplay,15
+positive,difficulty,14
+positive,monetization,6
+positive,graphics,5
+positive,controls,4
+positive,music,3
+positive,story,1

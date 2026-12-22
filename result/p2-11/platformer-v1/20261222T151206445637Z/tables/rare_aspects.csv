@@ -1,0 +1,8 @@
+﻿aspect,train,validation,test,one_class_svm,isolation_forest
+audio,6,1,4,4,3
+camera,9,0,1,1,0
+humor,3,1,1,1,0
+interface,1,0,0,0,0
+length,3,2,1,0,0
+multiplayer,1,1,4,4,1
+performance,7,3,3,3,0

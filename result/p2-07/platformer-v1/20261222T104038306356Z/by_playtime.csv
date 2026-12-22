@@ -1,0 +1,7 @@
+﻿group,reviews,negative_votes,negative_vote_nonnegative_text,hidden_negative_threads,s2_hidden_negative_threads,with_negative_target,with_negative_reason
+"[0, 2)",3837,1105,893,152,122,5,9
+"[2, 10)",4118,619,520,113,73,5,2
+"[10, 50)",1681,131,115,17,12,2,1
+"[50, 100]",115,6,6,2,1,0,0
+>100,106,8,6,1,1,0,0
+Время неизвестно,14,2,2,0,0,0,0

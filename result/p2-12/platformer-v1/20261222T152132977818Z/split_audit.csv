@@ -1,0 +1,7 @@
+﻿experiment,train,validation,test,train_validation_id_overlap,train_validation_text_overlap,train_test_id_overlap,train_test_text_overlap,validation_test_id_overlap,validation_test_text_overlap
+P1-11 / A,174,59,59,0,0,0,0,0,0
+P1-12 / B,174,58,59,0,0,0,0,0,0
+P2-02,180,60,60,0,0,0,0,0,0
+"P2-08 / TF-IDF, Word2Vec",7893,0,1973,0,0,0,0,0,0
+P2-08 / K-Means,7676,0,1770,0,0,0,0,0,0
+P2-09,91,36,36,0,0,0,0,0,0

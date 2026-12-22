@@ -53,17 +53,17 @@ class ScaffoldTests(unittest.TestCase):
         result = subprocess.run(["steam-absa", "stages"], capture_output=True, text=True, check=True)
         self.assertIn("P1-13", result.stdout)
 
-    def test_stage_accepts_overrides_and_logs_placeholder(self):
+    def test_report_requires_a_saved_experiment(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(
                 [
-                    "steam-absa", "evaluate", "--config", str(CONFIG),
-                    "--app-id", "440", "--data-dir", directory,
+                    "steam-absa", "report", "--config", str(CONFIG),
+                    "--run-id", "missing-report-fixture", "--experiment-c-run", "saved",
+                    "--report-app-id", "440", "--data-dir", directory,
                 ],
                 capture_output=True,
                 text=True,
-                check=True,
             )
-        self.assertIn("INFO Stage placeholder: evaluate", result.stderr)
-        self.assertIn("app_id=440", result.stderr)
-        self.assertIn(f"data_dir={Path(directory).resolve()}", result.stderr)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Final analysis report missing-report-fixture", result.stderr)
+        self.assertIn("saved/summary.json", result.stderr)

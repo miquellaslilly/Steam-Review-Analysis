@@ -1,0 +1,14 @@
+﻿app_id,review_id,recommended,gold_document_sentiment,predicted_document_sentiment,model_disagreement,human_disagreement
+559630,143700179,False,neutral,neutral,nonnegative_text_negative_vote,nonnegative_text_negative_vote
+666330,148784831,False,negative,positive,nonnegative_text_negative_vote,
+746580,178138187,False,negative,positive,nonnegative_text_negative_vote,
+838940,41797530,False,negative,positive,nonnegative_text_negative_vote,
+859640,60261066,False,positive,positive,nonnegative_text_negative_vote,nonnegative_text_negative_vote
+1116780,73528880,False,neutral,positive,nonnegative_text_negative_vote,nonnegative_text_negative_vote
+1216870,146117609,False,negative,positive,nonnegative_text_negative_vote,
+1489410,166982408,False,neutral,neutral,nonnegative_text_negative_vote,nonnegative_text_negative_vote
+1572930,91796823,False,negative,positive,nonnegative_text_negative_vote,
+1756020,234249882,False,negative,neutral,nonnegative_text_negative_vote,
+1928120,215909152,False,negative,positive,nonnegative_text_negative_vote,
+2236680,160695240,False,negative,positive,nonnegative_text_negative_vote,
+2562810,170292053,True,neutral,negative,negative_text_positive_vote,
